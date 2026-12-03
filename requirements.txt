@@ -1,0 +1,16 @@
+# Core dependencies for reproducing CLRR + LSR experiments (Python 3.10+).
+# Install a CUDA-matched PyTorch build for your GPU if needed: https://pytorch.org/
+torch>=2.3,<2.8
+transformers>=4.45,<5
+datasets>=2.20,<4
+peft>=0.13,<1
+sentencepiece>=0.2
+protobuf>=4.25,<7
+sacrebleu>=2.4,<3
+pandas>=2.0,<3
+numpy>=1.26,<3
+scipy>=1.11,<2
+accelerate>=0.34,<2
+tqdm>=4.66,<5
+huggingface_hub>=0.24,<1
+matplotlib>=3.7,<4

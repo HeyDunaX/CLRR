@@ -45,13 +45,12 @@ python -m pip install -e .
 
 python -m amis_rewire.train \
   --model mbart-large-50 \
-  --method jepa-clrr-enc \
-  --rewire-stack encoder \
+  --method clrr-enc-lsr \
   --rewire-distance 2 \
   --rewire-strength 0.1 \
-  --jepa-weight 0.1 \
+  --lsr-weight 0.1 \
   --data-dir data_processed/amis_mandarin \
-  --output-dir outputs \
+  --output-dir outputs/mbart-50 \
   --seed 42 \
   --num-train-epochs 20 \
   --early-stopping-patience 4 \
@@ -62,28 +61,26 @@ python -m amis_rewire.train \
   --per-device-eval-batch-size 16 \
   --gradient-accumulation-steps 8 \
   --num-beams 4 \
+  --length-penalty 1.0 \
   --bf16
 ```
 
-> **Naming note:** Legacy CLI flags and method IDs use `jepa` (`--method jepa-clrr-enc`, `--jepa-weight`) to denote **Latent Semantic Regularization (LSR)**. The implementation performs shared-encoder cosine alignment with a detached target pass and adds zero parameters.
-
-Each run writes `metrics.json`, `test_predictions.csv`, `training_receipt.json`, and `best_model/` (selected by validation chrF++) to `outputs/<run-name>/`. If you already have a CUDA-matched PyTorch installation, install the remaining dependencies without overwriting PyTorch via `pip install -r requirements-colab.txt && pip install -e . --no-deps`.
+Each run writes `metrics.json` (reporting **BLEU**, **chrF++**, and **chrF++ (Zh)**), `test_predictions.csv`, `training_receipt.json`, and `best_model/` (selected by validation chrF++) to `outputs/<run-name>/`. If you already have a CUDA-matched PyTorch installation, install the remaining dependencies without overwriting PyTorch via `pip install -r requirements-colab.txt && pip install -e . --no-deps`. Legacy CLI aliases (`jepa`, `jepa-clrr-enc`, `--jepa-weight`) remain supported alongside the canonical paper names (`lsr`, `clrr-enc-lsr`, `--lsr-weight`).
 
 <details>
 <summary><strong>Run component ablations on mBART-50 or auxiliary experiments on mT5-small</strong></summary>
 
-Switch `--method` to compare standard fine-tuning (`baseline`), encoder rewiring alone (`clrr-enc`), LSR alone (`jepa`), and the combined method (`jepa-clrr-enc`), or set `--rewire-stack decoder` / `--rewire-stack both` for stack-placement ablations. For `mt5-small`, set `--model mt5-small` and `--learning-rate 3e-4`:
+Switch `--method` to compare standard fine-tuning (`baseline`), Middle-Layer Alignment (`middle-align`), encoder rewiring alone (`clrr-enc`), LSR alone (`lsr`), and stack-placement variants (`clrr-enc-lsr`, `clrr-dec-lsr`, `clrr-both-lsr`). For `mt5-small`, set `--model mt5-small` (defaults to learning rate `3e-4`):
 
 ```bash
 python -m amis_rewire.train \
   --model mt5-small \
-  --method jepa-clrr-enc \
-  --rewire-stack encoder \
+  --method clrr-enc-lsr \
   --rewire-distance 2 \
   --rewire-strength 0.1 \
-  --jepa-weight 0.1 \
+  --lsr-weight 0.1 \
   --data-dir data_processed/amis_mandarin \
-  --output-dir outputs \
+  --output-dir outputs/mt5-small \
   --seed 42 \
   --num-train-epochs 20 \
   --learning-rate 3e-4 \
@@ -98,15 +95,15 @@ python -m amis_rewire.train \
 </details>
 
 <details>
-<summary><strong>Run CLRR + LSR and baselines on NLLB-200</strong></summary>
+<summary><strong>Run CLRR + LSR and baselines on NLLB-200 or PEFT baselines on mBART-50</strong></summary>
 
-The NLLB-200 suite (`facebook/nllb-200-distilled-600M`) provides a unified CLI supporting `baseline`, `bitfit`, `lora`, `strong_lora_a`, `strong_lora_b`, `middle_align`, `clrr_enc`, and `clrr_dec`:
+The NLLB-200 trainer (`facebook/nllb-200-distilled-600M`) supports all eight Table 1 configurations (`baseline`, `bitfit`, `lora`, `strong_lora_a`, `strong_lora_b`, `middle_align`, `clrr_dec`, `clrr_enc`):
 
 ```bash
-python -m src.nllb_suite.train_nllb \
+python -m nllb_suite.train_nllb \
   --method clrr_enc \
   --data-dir data_processed/amis_mandarin \
-  --output-dir results/nllb-200 \
+  --output-dir outputs/nllb-200 \
   --seed 42 \
   --num-train-epochs 20 \
   --per-device-train-batch-size 16 \
@@ -115,18 +112,32 @@ python -m src.nllb_suite.train_nllb \
   --bf16
 ```
 
+For mBART-50 PEFT baselines, select any Table 1 preset (`bitfit`, `narrow_lora`, `strong_lora_a`, `strong_lora_b`):
+
+```bash
+python -m peft_baselines.train_peft \
+  --preset strong_lora_b \
+  --data-dir data_processed/amis_mandarin \
+  --output-dir outputs/mbart-50 \
+  --seed 42 \
+  --num-train-epochs 20 \
+  --bf16
+```
+
 </details>
 
 ### Reproduce paper suites
 
-| Suite | Entry point | Scope |
+| Artifact / Table | Entry point | Scope |
 | :-- | :-- | :-- |
-| mT5-small & mBART-50 matrix | [`scripts/run_all_models.sh`](scripts/run_all_models.sh) | Core ablation and cross-architecture runs with auto-resume |
-| NLLB-200 suite | [`scripts/nllb/run_nllb_suite.sh`](scripts/nllb/run_nllb_suite.sh) | Standard fine-tuning, PEFT, Middle-Layer Alignment, CLRR-Enc/Dec + LSR |
-| Middle-Layer Alignment | [`src/comparative_baselines/middle_align_acl2025/train.py`](src/comparative_baselines/middle_align_acl2025/train.py) | Midpoint encoder cosine alignment (Layer 6, weight 0.1) [5] |
-| BitFit & Narrow LoRA (mBART-50) | [`scripts/peft/run_peft_suite.sh`](scripts/peft/run_peft_suite.sh) | Bias-only tuning [7] and $r=8$ $q/v$ LoRA [6] |
-| Strong LoRA A & B (mBART-50 / NLLB-200) | [`scripts/peft/run_strong_lora_suite.sh`](scripts/peft/run_strong_lora_suite.sh) · [`scripts/peft/run_strong_lora_nllb.py`](scripts/peft/run_strong_lora_nllb.py) | All-linear $r=16$ LoRA with frozen or unfrozen embeddings |
-| Prefix-subset analysis | [`scripts/revalidation/eval_morphological_subsets.py`](scripts/revalidation/eval_morphological_subsets.py) | Corpus-level scoring across `mi-`, `ma-`, `pa-`, and unmatched subsets |
+| Tables 1 & 2 (mBART-50) | [`scripts/run_mbart_suite.sh`](scripts/run_mbart_suite.sh) | Full fine-tuning, Middle-Layer Alignment, BitFit, LoRAs, ablations, CLRR-Dec/Enc + LSR |
+| Table 1 (NLLB-200) | [`scripts/run_nllb_suite.sh`](scripts/run_nllb_suite.sh) | All 8 NLLB-200 baselines and CLRR + LSR configurations |
+| Table 5 & Figure 4 (mT5-small) | [`scripts/run_mt5_suite.sh`](scripts/run_mt5_suite.sh) | Auxiliary stack-placement & ablation runs (`--sweep` adds validation sweeps) |
+| Table 3 (Latency profiling) | [`scripts/analysis/benchmark_latency.py`](scripts/analysis/benchmark_latency.py) | Per-sentence batch-size-1 GPU and CPU inference latency on mBART-50 |
+| Appendix C.1 (Bootstrap CI) | [`scripts/analysis/evaluate_predictions.py`](scripts/analysis/evaluate_predictions.py) | Corpus BLEU, chrF++, chrF++ (Zh) and 10,000-iteration paired bootstrap test |
+| Figure 2 & Appendix G | [`scripts/analysis/eval_prefix_subsets.py`](scripts/analysis/eval_prefix_subsets.py) | Corpus scores across `mi-`, `ma-`, `pa-`, and unmatched prefix subsets |
+| Figure 3 & Appendix D.3 | [`scripts/analysis/measure_token_similarity.py`](scripts/analysis/measure_token_similarity.py) | Layer-wise average pairwise token cosine similarity |
+| Table 6 & Appendix E | [`scripts/analysis/measure_effective_rank.py`](scripts/analysis/measure_effective_rank.py) | Sentence-level effective rank and leading singular-value variance share |
 
 ## Methodology
 
@@ -159,9 +170,9 @@ with default $\lambda_{\text{align}} = 0.1$. At inference, the target-encoding b
 | Standard fine-tuning | $\mathcal{L}_{\text{NMT}}$ only | None | 0 | `baseline` / `baseline` |
 | Middle-Layer Alignment [5] | Layer-6 cosine alignment ($\lambda = 0.1$) | None | 0 | `middle-align` / `middle_align` |
 | CLRR-Enc | Detached residual routing ($d=2, \alpha=0.1$) | Encoder | 0 | `clrr-enc` / — |
-| LSR only | Shared-encoder alignment ($\lambda_{\text{align}}=0.1$) | None | 0 | `jepa` / — |
-| CLRR-Dec + LSR (Ours) | CLRR + LSR | Decoder | 0 | `jepa-clrr` (`--rewire-stack decoder`) / `clrr_dec` |
-| CLRR-Enc + LSR (Ours) | CLRR + LSR | Encoder | 0 | `jepa-clrr-enc` (`--rewire-stack encoder`) / `clrr_enc` |
+| LSR only | Shared-encoder alignment ($\lambda_{\text{align}}=0.1$) | None | 0 | `lsr` / — |
+| CLRR-Dec + LSR (Ours) | CLRR + LSR | Decoder | 0 | `clrr-dec-lsr` / `clrr_dec` |
+| CLRR-Enc + LSR (Ours) | CLRR + LSR | Encoder | 0 | `clrr-enc-lsr` / `clrr_enc` |
 
 <details>
 <summary><strong>Stop-gradient routing analysis (Appendix F)</strong></summary>
@@ -359,38 +370,51 @@ Pass `--data-dir data_processed/<dataset_name>` along with `--src-lang`, `--tgt-
 | :-- | :-- | :-- |
 | Backbone & method | `--model`, `--model-name`, `--method` | Select backbone checkpoint and adaptation method |
 | CLRR routing | `--rewire-stack`, `--rewire-distance`, `--rewire-strength` | Set target stack (`encoder`/`decoder`/`both`), skip $d$, and scale $\alpha$ |
-| LSR objective | `--jepa-weight` | Set alignment loss weight $\lambda_{\text{align}}$ |
+| LSR objective | `--lsr-weight` (`--jepa-weight`) | Set alignment loss weight $\lambda_{\text{align}}$ |
 | Optimization | `--learning-rate`, `--weight-decay`, `--warmup-ratio`, `--num-train-epochs`, `--seed` | Control AdamW schedule and reproducibility |
 | Batching & precision | `--per-device-train-batch-size`, `--gradient-accumulation-steps`, `--bf16`, `--generation-precision` | Maintain effective batch size 128 and controlled decoding precision |
-| Decoding & evaluation | `--eval-beams`, `--num-beams`, `--bleu-tokenizer`, `--data-dir`, `--output-dir` | Configure beam search, tokenizer, splits, and artifact directory |
+| Decoding & evaluation | `--eval-beams`, `--num-beams`, `--length-penalty`, `--bleu-tokenizer`, `--data-dir`, `--output-dir` | Configure beam search, tokenizer, splits, and artifact directory |
 
 ### Extend the codebase
 
 | Add or change | Start here | Connect it to the pipeline |
 | :-- | :-- | :-- |
-| Residual routing rule | [`src/methods/original/clrr.py`](src/methods/original/clrr.py) | Register new variant in [`src/methods/registry.py`](src/methods/registry.py) and [`src/methods/original/factory.py`](src/methods/original/factory.py) |
-| Alignment objective | [`src/methods/original/lsr.py`](src/methods/original/lsr.py) | Wire through `load_model()` and expose CLI option in [`src/amis_rewire/train.py`](src/amis_rewire/train.py) |
+| Residual routing rule | [`src/amis_rewire/clrr.py`](src/amis_rewire/clrr.py) | Expose through `wrap_model()` in [`src/amis_rewire/modeling.py`](src/amis_rewire/modeling.py) |
+| Alignment objective | [`src/amis_rewire/lsr.py`](src/amis_rewire/lsr.py) | Wire through `wrap_model()` and CLI options in [`src/amis_rewire/train.py`](src/amis_rewire/train.py) |
 | Backbone support | [`src/nllb_suite/modeling_nllb.py`](src/nllb_suite/modeling_nllb.py), [`src/amis_rewire/train.py`](src/amis_rewire/train.py) | Add checkpoint preset and language-code configuration |
 | PEFT / alignment baseline | [`src/peft_baselines/train_peft.py`](src/peft_baselines/train_peft.py), [`src/comparative_baselines/middle_align_acl2025/train.py`](src/comparative_baselines/middle_align_acl2025/train.py) | Reuse shared data loader and `generation_metrics()` evaluator |
-| Evaluation metric | [`src/amis_rewire/metrics.py`](src/amis_rewire/metrics.py) | Extend `generation_metrics()` and `metric_protocol()` |
+| Evaluation metric | [`src/amis_rewire/metrics.py`](src/amis_rewire/metrics.py) | Extend `generation_metrics()` and `paired_bootstrap_test()` |
+
+### Verification tests
+
+Run the unit and offline integration suite to verify dataset checksums, Table 7 prefix-subset counts, effective-rank calculations, CLRR/LSR parameter neutrality, PEFT adapters, and the end-to-end CLI pipeline:
+
+```bash
+python -m unittest discover -s tests -v
+```
 
 ### Repository layout
 
 ```text
 CLRR/
 ├── src/
-│   ├── amis_rewire/            # Unified training CLI, data prep, and SacreBLEU metrics
-│   ├── methods/                # Modular CLRR & LSR implementations and method registry
+│   ├── amis_rewire/            # CLRR, LSR, unified mBART-50/mT5 trainer, metrics & data prep
 │   ├── nllb_suite/             # NLLB-200 training and multi-baseline evaluation suite
 │   ├── peft_baselines/         # BitFit, Narrow LoRA, and Strong LoRA A/B adapters
 │   └── comparative_baselines/  # Middle-Layer Alignment baseline (Liu & Niehues, 2025)
-├── scripts/                    # Dataset unpacking, suite runners, and analysis utilities
-├── data_processed/             # Validated train/validation/test CSV splits
-├── notebooks/                  # Google Colab A100 execution notebooks
-└── docs/                       # Research notes, audit logs, and experiment ledgers
+├── scripts/
+│   ├── run_mbart_suite.sh      # Reproduce mBART-50 Table 1 & Table 2 runs
+│   ├── run_nllb_suite.sh       # Reproduce NLLB-200 Table 1 runs
+│   ├── run_mt5_suite.sh        # Reproduce auxiliary mT5-small Table 5 & Figure 4 sweeps
+│   ├── unpack_parallel_data.py # Unpack Zheng et al. (2022) parallel.zip
+│   ├── summarize_results.py    # Aggregate metrics.json into a summary table
+│   └── analysis/               # Bootstrap CI, prefix subsets, token similarity, eff. rank, latency
+├── data_processed/
+│   └── amis_mandarin/          # Validated train (4,600), validation (576), and test (575) CSVs
+├── notebooks/
+│   └── colab_a100_run.ipynb    # Google Colab A100 reproduction notebook
+└── tests/                      # Unit tests and offline end-to-end training smoke tests
 ```
-
-See [`src/methods/README.md`](src/methods/README.md) for the method module layout and [`docs/README.md`](docs/README.md) for the internal documentation index.
 
 ## Limitations & Ethics
 

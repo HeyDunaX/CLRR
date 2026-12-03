@@ -1,36 +1,32 @@
-# Processed datasets
+# Processed Dataset: Amis–Mandarin
 
-Use the existing conda environment `clrr` for Python, preparation, tests, and training.
-Each dataset lives in `data_processed/<dataset_name>/`, with `train.csv`,
-`validation.csv`, and `test.csv` containing exactly `source,target`.
+This directory contains the validated train, validation, and test splits of the **Amis–Mandarin parallel corpus** introduced by [Zheng et al. (2022)](https://aclanthology.org/2022.nlp4dh-1.11/), comprising 5,751 aligned example sentences from an online Central Amis dictionary published by the Indigenous Languages Research and Development Foundation.
 
-| Dataset | Direction | Train | Validation | Test | Use |
-| --- | --- | ---: | ---: | ---: | --- |
-| `amis_mandarin` | Amis → Mandarin | 4,600 | 576 | 575 | Current manuscript and matched component study |
-| `rhade_vietnamese` | Ê Đê (Rhade) → Vietnamese | 15,092 | 1,000 | 1,000 | Second language dataset; original published splits, text and row order |
+| Split | File | Sentence Pairs | Schema |
+| :-- | :-- | --: | :-- |
+| Train | `amis_mandarin/train.csv` | 4,600 | `source,target` (UTF-8) |
+| Validation | `amis_mandarin/validation.csv` | 576 | `source,target` (UTF-8) |
+| Test | `amis_mandarin/test.csv` | 575 | `source,target` (UTF-8) |
 
-Select explicitly with `--data-dir data_processed/<dataset_name>` and a separate
-output/run name. Trainers default to `data_processed/amis_mandarin`.
-Run in this repository, for example:
+SHA-256 checksums for the byte-exact splits are recorded in [`amis_mandarin/manifest.json`](amis_mandarin/manifest.json).
 
-```powershell
-conda run -n clrr python tests/smoke_translation_training.py
+## Regenerating from Source Archive
+
+Download `parallel.zip` from the [dataset archive](https://drive.google.com/drive/folders/1W-glGBpCz9R16Oy-P96jdK7YGSVuvdg2) and run:
+
+```bash
+python scripts/unpack_parallel_data.py \
+  --zip-path parallel.zip \
+  --output-dir data_processed/amis_mandarin
 ```
 
-The Amis files retain their original bytes, split membership, and row order;
-hashes and source provenance are recorded in `amis_mandarin/manifest.json`.
-The paper uses mBART `tl_XX→zh_CN` and historical NLLB `zho_Hant→zho_Hant`.
-See [metrics](../docs/experiments/METRICS.md) and [current experiments](../docs/experiments/EXPERIMENTS_UPDATED.md).
+To prepare your own parallel corpus from a single CSV with columns `amis,chinese,split` (see [`data/amis_chinese.example.csv`](../data/amis_chinese.example.csv)):
 
-Ê Đê replaces Turkish as the second language dataset (author decision, 15/10/2026).
-The local Turkish processed directory was removed; its existing checkpoint receipts
-and historical results are retained for traceability and are not Ê Đê controls.
-
-Ê Đê conversion maps only `translation.ede → source` and `translation.vi → target`.
-No trimming, Unicode normalization, filtering, deduplication, resampling, split
-changes or row reordering is performed. Parquet/CSV hashes and an audit-only
-overlap report live in [the manifest](rhade_vietnamese/manifest.json).
-Preparation and verification commands are in [the dataset README](rhade_vietnamese/README.md).
-See [the proposed experiment plan](../docs/research/EDE_SECOND_LANGUAGE_PLAN.md)
-for the approved language-token policy and four-run pilot, now launched through
-the shared RTX gate/training queue (15/10/2026).
+```bash
+python -m amis_rewire.prepare_data \
+  --input-csv path/to/your_corpus.csv \
+  --output-dir data_processed/custom_corpus \
+  --source-col amis \
+  --target-col chinese \
+  --split-col split
+```

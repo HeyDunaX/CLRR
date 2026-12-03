@@ -94,9 +94,20 @@ class PrecisionSeq2SeqTrainer(Seq2SeqTrainer):
 
     def _save(self, output_dir: str | None = None, state_dict: dict | None = None) -> None:
         import os
+        from pathlib import Path
+        import shutil
         from transformers.modeling_utils import PreTrainedModel
+
+        try:
+            from peft import PeftModel
+        except ImportError:
+            PeftModel = None
+
         output_dir = output_dir if output_dir is not None else self.args.output_dir
         os.makedirs(output_dir, exist_ok=True)
+        if PeftModel is not None and isinstance(self.model, PeftModel):
+            super()._save(output_dir=output_dir, state_dict=state_dict)
+            return
         if state_dict is None:
             state_dict = self.model.state_dict()
         m = self.model
@@ -111,8 +122,6 @@ class PrecisionSeq2SeqTrainer(Seq2SeqTrainer):
         elif getattr(self, "tokenizer", None) is not None:
             self.tokenizer.save_pretrained(output_dir)
         torch.save(self.args, os.path.join(output_dir, "training_args.bin"))
-        from pathlib import Path
-        import shutil
         receipt = Path(self.args.output_dir) / "training_receipt.json"
         target = Path(output_dir) / receipt.name
         if receipt.exists() and receipt.resolve() != target.resolve():

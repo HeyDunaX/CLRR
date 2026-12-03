@@ -1,7 +1,6 @@
-# Python and shell entry points must run identically on Windows and Linux.
+# Keep Python and shell entry points consistent across Linux, macOS, and Windows.
 *.py text eol=lf
 *.sh text eol=lf
 
-# Integrity checks use exact dataset/artifact bytes, including archived workers.
+# Preserve exact bytes of validated dataset CSVs for hash verification.
 data_processed/**/*.csv -text -eol
-outputs_rebuttal/** -text -eol

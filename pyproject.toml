@@ -5,27 +5,34 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "amis-rewire"
 version = "0.1.0"
-description = "Reproducible parameter-neutral residual rewiring experiments for Amis-to-Chinese translation."
+description = "Cross-Layer Residual Rewiring (CLRR) and Latent Semantic Regularization (LSR) for Endangered-Language Translation."
+readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-  "torch>=2.3,<2.7",
+  "torch>=2.3,<2.8",
   "transformers>=4.45,<5",
   "datasets>=2.20,<4",
+  "peft>=0.13,<1",
   "sentencepiece>=0.2",
   "protobuf>=4.25,<7",
   "sacrebleu>=2.4,<3",
   "pandas>=2.0,<3",
   "numpy>=1.26,<3",
+  "scipy>=1.11,<2",
   "accelerate>=0.34,<2",
   "tqdm>=4.66,<5",
   "huggingface_hub>=0.24,<1",
   "matplotlib>=3.7,<4",
 ]
 
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+]
+
 [project.scripts]
 amis-rewire-train = "amis_rewire.train:main"
 amis-rewire-prepare = "amis_rewire.prepare_data:main"
-clrr-experiment = "experiment_runner.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

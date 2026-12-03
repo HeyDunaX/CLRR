@@ -1,25 +1,39 @@
+# Python & tooling caches
 __pycache__/
 *.py[cod]
 .venv/
 .pytest_cache/
 .cache/
 *.egg-info/
+dist/
+build/
+
+# Experiment outputs, checkpoints, and backups
 outputs/
 outputs_smoke/
 results/
 backups/
-backups_extra/
 results_summary.csv
 wandb/
+*.safetensors
+*.pt
+*.bin
+*.ckpt
+*.npz
+*.zip
+checkpoint-*/
+*/checkpoint-*/
+
+# Raw/local data files (keep schema example and validated Amis-Mandarin splits)
 data/*.csv
 data/*.jsonl
 !data/amis_chinese.example.csv
 !data_processed/amis_mandarin/
 !data_processed/amis_mandarin/*.csv
 data_processed/*/raw/
-*.zip
 
-# LaTeX and bibliography
+# Manuscript / PDF / LaTeX artifacts (never commit)
+*.pdf
 *.tex
 *.bib
 *.aux
@@ -27,42 +41,7 @@ data_processed/*/raw/
 *.blg
 *.log
 *.out
-*.pdf
 *.fls
 *.fdb_latexmk
 *.synctex.gz
-
-# Paper templates and reference drafts
-docs/CLRR-paper/
-docs/archive/CLRR-paper/
-docs/paper/paper_upload/
 scratch/
-
-# Active audited manuscript; historical drafts remain ignored.
-!docs/paper/clrr_main.tex
-!docs/paper/clrr_references.bib
-!docs/paper/paper_tables/*.tex
-!docs/paper/acl.sty
-!docs/paper/acl_natbib.bst
-
-# Checkpoints, model weights, and heavy training dumps
-*.safetensors
-*.pt
-*.bin
-*.ckpt
-*.npz
-checkpoint-*/
-*/checkpoint-*/
-runs/
-best_archives/
-interrupted_attempt_*/
-trajectory/
-outputs_rebuttal/checkpoint_diagnostics_20261002/
-outputs_rebuttal/amis_confirmation_20261003/runs/
-outputs_rebuttal/amis_confirmation_20261003/trajectory/
-outputs_rebuttal/amis_confirmation_20261003/interrupted_attempt_*/
-outputs_rebuttal/amis_confirmation_20261003/best_archives/
-outputs_rebuttal/amis_confirmation_20261003/metric_influence/
-outputs_rebuttal/amis_confirmation_20261003/metric_influence_preparation/
-outputs_rebuttal/**/*.log
-
