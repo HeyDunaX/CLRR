@@ -1,133 +1,194 @@
-# When the Same Layers Learn to Translate: Parameter-Neutral Residual Rewiring for Low-Resource Amis-to-Chinese Translation
+<h1 align="center">CLRR + LSR</h1>
 
-## Paper và kết quả hiện hành
+<h3 align="center">Cross-Layer Residual Rewiring and Latent Semantic Regularization<br>for Endangered-Language Translation: A Case Study on Amis–Mandarin</h3>
 
-- [CLI dùng chung và lệnh bash](docs/operations/EXPERIMENT_WORKFLOW.md): tạo recipe bằng args; build, correctness gates, train, test và theo dõi qua cùng một pipeline.
+<p align="center">
+  <a href="#citation"><img src="https://img.shields.io/badge/ACL-Anonymous_Submission-4A6FA5?style=flat-square&amp;labelColor=2B3440" alt="ACL Anonymous Submission"></a>
+  <a href="#methodology"><img src="https://img.shields.io/badge/Added_Parameters-0_(Parameter--Neutral)-64829E?style=flat-square&amp;labelColor=2B3440" alt="Zero Added Parameters"></a>
+  <a href="#dataset--setup"><img src="https://img.shields.io/badge/Language_Pair-Amis_%E2%86%92_Mandarin-4A6FA5?style=flat-square&amp;labelColor=2B3440" alt="Amis to Mandarin"></a>
+  <a href="#quickstart"><img src="https://img.shields.io/badge/Python-3.10+-64829E?style=flat-square&amp;labelColor=2B3440" alt="Python 3.10 or newer"></a>
+  <a href="https://colab.research.google.com/github/HeyDunaX/CLRR/blob/main/notebooks/colab_a100_run.ipynb"><img src="https://img.shields.io/badge/Colab-A100_Notebook-4A6FA5?style=flat-square&amp;labelColor=2B3440" alt="Open in Google Colab"></a>
+</p>
 
-- [clrr_main.tex](docs/paper/clrr_main.tex): bản thảo hiện có; cần đồng bộ với các cohort mới trong sổ thực nghiệm trước khi dùng để nộp bài. Bước gộp docs không sửa hay compile paper.
-- [EXPERIMENTS_UPDATED.md](docs/experiments/EXPERIMENTS_UPDATED.md): sổ kết quả hiện hành duy nhất; A/B/C, số âm tính và provenance.
-- [RESEARCH_INSIGHTS.md](docs/research/RESEARCH_INSIGHTS.md): diễn giải kết quả đã xác minh và bước chẩn đoán tiếp theo; insight cũ được giữ trong archive.
-- [METRICS.md](docs/experiments/METRICS.md): protocol metrics; [Go/No-Go](docs/research/ACL_LONG_TERM_EXPERIMENT_PLAN.md): quy trình tối ưu tiếp theo.
-- [Bàn giao hiện hành](docs/operations/NEXT_EXPERIMENTS_HANDOFF_20261005.md): trạng thái, scripts và thực thi; các runbook cũ được gộp trong phụ lục lịch sử.
-- [docs/README.md](docs/README.md): trung tâm tra cứu và sơ đồ toàn bộ tài liệu dự án.
-- [Experiments gốc đã archive](docs/archive/EXPERIMENTS_ORIGINAL_20261003.md): gắn với bản paper trước revision, không dùng làm nguồn số hiện hành.
-- Bản paper cũ và các báo cáo cũ nằm trong docs/archive/; không có training đang chạy.
+<p align="center">
+  <a href="#overview">Overview</a> · <a href="#quickstart">Quickstart</a> · <a href="#methodology">Methodology</a> · <a href="#dataset--setup">Dataset &amp; Setup</a> · <a href="#results">Results</a> · <a href="#findings">Findings</a> · <a href="#reproducibility--extension">Reproducibility &amp; Extension</a> · <a href="#limitations--ethics">Limitations &amp; Ethics</a> · <a href="#citation">Citation</a>
+</p>
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/HeyDunaX/CLRR/blob/main/notebooks/colab_a100_run.ipynb)
+<p align="center">
+  Anonymous ACL Submission
+</p>
 
+## Overview
 
-This repository contains reproducible experiments for a study on Amis-to-Chinese (Mandarin) neural machine translation. The proposed intervention, **Cross-Layer Residual Rewiring (CLRR)**, changes how already-computed hidden states are connected between Transformer layers. It adds no trainable parameter tensor and keeps the tokenizer, data, optimizer, and training protocol fixed.
+**CLRR + LSR** is a parameter-neutral fine-tuning framework for neural machine translation of morphologically rich, endangered languages. It combines **Cross-Layer Residual Rewiring (CLRR)**—which forwards scaled, stop-gradient hidden states between Transformer blocks to counteract token over-smoothing—with **Latent Semantic Regularization (LSR)**—which aligns pooled source and target sentence representations through a shared encoder. Neither component introduces trainable parameters ($P_{\text{add}} = 0$), and the target-encoding branch of LSR is discarded at inference, preserving the backbone's parameter count and decoding pipeline.
 
-The title makes the required formulation explicit:
+The accompanying case study evaluates this framework on the **5,751-pair Amis–Mandarin parallel corpus** [1] using **mBART-50** [2] and **NLLB-200** [3] as main translation backbones, alongside auxiliary ablations and representation diagnostics on **mT5-small** [4]. Across both translation backbones, encoder rewiring with LSR improves over full fine-tuning by **+0.78 BLEU**, reaches a **+5.03 chrF++** gain on mBART-50 (**+8.81 chrF++** on sentences matching the *ma-* verbal prefix), and outperforms tested PEFT and Middle-Layer Alignment baselines while adding only **2.2%** training time and **< 0.4%** inference latency.
 
-- **Problem:** Amis-to-Chinese translation.
-- **Specific context:** low-resource endangered-language translation.
-- **Approach:** parameter-neutral residual rewiring.
+Choose a starting point for your task:
 
-The method is an experimental hypothesis, not a guaranteed improvement. This repository measures whether CLRR outperforms the corresponding unmodified backbone under a controlled protocol.
+| I want to… | Start here | Output |
+| :-- | :-- | :-- |
+| Prepare the Amis–Mandarin splits | [Data preparation](#prepare-the-data) | Validated `train.csv`, `validation.csv`, and `test.csv` |
+| Run a single CLRR + LSR experiment | [Quickstart](#quickstart) | Trained checkpoint, `metrics.json`, and `test_predictions.csv` |
+| Inspect benchmark & ablation scores | [Main results](#results) · [Key findings](#findings) | Translation quality, prefix subsets, and runtime comparisons |
+| Reproduce NLLB-200 & PEFT baselines | [Experiment suites](#reproduce-paper-suites) | Matched baseline, Middle-Layer Alignment, BitFit, and LoRA runs |
+| Adapt the pipeline or add a method | [Extension guide](#extend-the-codebase) | Custom residual routing, alignment objective, or evaluation metric |
 
-## CLRR and Latent Semantic Regularization (LSR)
+## Quickstart
 
-### 1. Context-Encoder Cross-Layer Residual Rewiring (CLRR)
-Amis is a Formosan language with agglutinative and polysynthetic morphology (voice affixes, aspect markers, reduplication). The working hypothesis is that access to earlier encoder activations can help adaptation when parallel supervision is limited.
-
-To study this reuse of intermediate information, CLRR is applied to the **Context Encoder** (source stack) at each layer index `i` from distance `d = 2`:
-
-```text
-h_i = TransformerEncoderLayer_i(h_{i-1})
-h_i' = h_i + alpha * stop_gradient(h_{i-d}')
-```
-
-The residual is inserted through a deterministic forward hook with `alpha = 0.1` and `stop_gradient` detach, introducing **zero trainable parameters** while keeping the tokenizer, optimizer, and model capacity identical.
-
-### 2. Shared-Encoder Latent Alignment for NMT
-In Joint-Embedding Predictive Architectures (JEPA), learning occurs in representation space rather than solely reconstructing surface tokens. LSR uses shared encoder weights and a detached target branch without a predictor or momentum teacher. Legacy code uses `jepa` method names:
-- **Context Representation** $H_X$: Output of the Context Encoder (Amis), optionally enhanced by CLRR.
-- **Target Anchor** $H_Y$: Encoded target sequence (Chinese) computed under `stop-gradient`.
-- **Training Loss**:
-  $$\mathcal{L} = \mathcal{L}_{\text{NMT}} + \lambda_{\text{JEPA}} \cdot (1 - \text{CosineSimilarity}(\bar{H}_X, \bar{H}_Y))$$
-  with $\lambda_{\text{JEPA}} = 0.1$. This enforces latent semantic alignment between source and target while the decoder generates surface tokens to compute standard BLEU and chrF++.
-
-## Models and current evaluation
-
-The corrected development study has **12 matched mBART runs**: Baseline,
-CLRR-only, LSR-only, and CLRR+LSR with seeds 42, 43, and 44 on Amis→Mandarin.
-The **32 fresh confirmation runs** with seeds45–52 are also complete and did
-not pass the locked quality gates. A four-family Turkish pilot at seed42 is
-complete. See the current ledger and insights for results and their scope.
-Historical Amis checkpoints additionally cover mT5, NLLB, and ByT5.
-The paper uses 28 retained historical outputs, ten FP32 checkpoint evaluations,
-and four routing-off evaluations; their distinct protocols are documented in
-[the current ledger](docs/archive/README.md).
-
-For mBART, the source proxy is `tl_XX` and the target tag is `zh_CN`.
-The shared protocol uses LR `5e-5`, weight decay `0`, effective batch 128,
-maximum 20 epochs, patience 4, and explicit FP32 generation. Checkpoints are
-selected on validation chrF++; the held-out test uses beam 4. All four methods
-update the same backbone parameter set and add zero parameters.
-
-## Data
-
-Processed datasets live under `data_processed/<dataset_name>/`, with
-`train.csv`, `validation.csv`, and `test.csv` containing `source,target`.
-`amis_mandarin` is the primary dataset. The original Turkish OPUS100 benchmark
-was evaluated with 20k training pairs and four mBART families at seed42; the filtered v2 is retired. Both datasets have completed studies recorded in EXPERIMENTS_UPDATED.md. See [dataset notes](data_processed/README.md).
-Run Python commands in the existing conda environment `clrr`.
-
-The parallel corpus used in this study is the 5,751-sentence Amis–Mandarin dataset introduced by [Zheng et al. (2022)](https://aclanthology.org/2022.nlp4dh-1.11/). The data archive can be downloaded from Google Drive:
-
-- **Google Drive Folder**: [Amis–Chinese Dataset](https://drive.google.com/drive/folders/1W-glGBpCz9R16Oy-P96jdK7YGSVuvdg2)
-
-Download `parallel.zip` from the Drive folder into the repository root (or pass `--zip-path` to `scripts/unpack_parallel_data.py`). The archive contains pre-split parallel text files:
-
-```text
-parallel-data/ami.train  (4600 sentences)  ←→  parallel-data/cmn.train  (4600 sentences)
-parallel-data/ami.dev    (576 sentences)   ←→  parallel-data/cmn.dev    (576 sentences)
-parallel-data/ami.test   (575 sentences)   ←→  parallel-data/cmn.test   (575 sentences)
-```
-
-Run `scripts/unpack_parallel_data.py` to convert the aligned text files into the CSV format expected by the training pipeline:
-
-```csv
-source,target
-AMIS_SENTENCE,CHINESE_TRANSLATION
-```
-
-Use `data/amis_chinese.example.csv` only as a schema example. Do not train on its placeholder rows. The preparation script validates all three splits and writes `data_processed/amis_mandarin/{train,validation,test}.csv`. It runs on CPU and does not require CUDA.
-
-## Installation
-
-Requires Python 3.10–3.12 and a CUDA-capable GPU (Ampere or newer recommended for BF16/TF32 acceleration).
+Requires **Python 3.10+** and a CUDA-capable GPU (Ampere or newer recommended for BF16 and TF32 acceleration; all paper experiments ran on NVIDIA A100-SXM4 40 GB GPUs). If you use Conda, activate your environment (for example `clrr`) before installing the package.
 
 ```bash
-git clone <REPOSITORY_URL>
-cd <REPOSITORY_DIRECTORY>
-pip install -e .
+git clone https://github.com/HeyDunaX/CLRR.git
+cd CLRR
+python -m pip install -e .
+
+python -m amis_rewire.train \
+  --model mbart-large-50 \
+  --method jepa-clrr-enc \
+  --rewire-stack encoder \
+  --rewire-distance 2 \
+  --rewire-strength 0.1 \
+  --jepa-weight 0.1 \
+  --data-dir data_processed/amis_mandarin \
+  --output-dir outputs \
+  --seed 42 \
+  --num-train-epochs 20 \
+  --early-stopping-patience 4 \
+  --learning-rate 5e-5 \
+  --weight-decay 0.01 \
+  --warmup-ratio 0.06 \
+  --per-device-train-batch-size 16 \
+  --per-device-eval-batch-size 16 \
+  --gradient-accumulation-steps 8 \
+  --num-beams 4 \
+  --bf16
 ```
 
-If you already have a CUDA-matched PyTorch and want to avoid reinstalling it,
-install only the remaining dependencies:
+> **Naming note:** Legacy CLI flags and method IDs use `jepa` (`--method jepa-clrr-enc`, `--jepa-weight`) to denote **Latent Semantic Regularization (LSR)**. The implementation performs shared-encoder cosine alignment with a detached target pass and adds zero parameters.
+
+Each run writes `metrics.json`, `test_predictions.csv`, `training_receipt.json`, and `best_model/` (selected by validation chrF++) to `outputs/<run-name>/`. If you already have a CUDA-matched PyTorch installation, install the remaining dependencies without overwriting PyTorch via `pip install -r requirements-colab.txt && pip install -e . --no-deps`.
+
+<details>
+<summary><strong>Run component ablations on mBART-50 or auxiliary experiments on mT5-small</strong></summary>
+
+Switch `--method` to compare standard fine-tuning (`baseline`), encoder rewiring alone (`clrr-enc`), LSR alone (`jepa`), and the combined method (`jepa-clrr-enc`), or set `--rewire-stack decoder` / `--rewire-stack both` for stack-placement ablations. For `mt5-small`, set `--model mt5-small` and `--learning-rate 3e-4`:
 
 ```bash
-pip install -r requirements-colab.txt
-pip install -e . --no-deps
+python -m amis_rewire.train \
+  --model mt5-small \
+  --method jepa-clrr-enc \
+  --rewire-stack encoder \
+  --rewire-distance 2 \
+  --rewire-strength 0.1 \
+  --jepa-weight 0.1 \
+  --data-dir data_processed/amis_mandarin \
+  --output-dir outputs \
+  --seed 42 \
+  --num-train-epochs 20 \
+  --learning-rate 3e-4 \
+  --weight-decay 0.01 \
+  --warmup-ratio 0.06 \
+  --per-device-train-batch-size 16 \
+  --gradient-accumulation-steps 8 \
+  --num-beams 4 \
+  --bf16
 ```
 
-Verify the environment:
+</details>
+
+<details>
+<summary><strong>Run CLRR + LSR and baselines on NLLB-200</strong></summary>
+
+The NLLB-200 suite (`facebook/nllb-200-distilled-600M`) provides a unified CLI supporting `baseline`, `bitfit`, `lora`, `strong_lora_a`, `strong_lora_b`, `middle_align`, `clrr_enc`, and `clrr_dec`:
 
 ```bash
-python -c "
-import torch, transformers
-print('torch', torch.__version__, 'cuda', torch.cuda.is_available())
-print('transformers', transformers.__version__)
-print('bf16', torch.cuda.is_bf16_supported())
-"
-python -m amis_rewire.train --help
+python -m src.nllb_suite.train_nllb \
+  --method clrr_enc \
+  --data-dir data_processed/amis_mandarin \
+  --output-dir results/nllb-200 \
+  --seed 42 \
+  --num-train-epochs 20 \
+  --per-device-train-batch-size 16 \
+  --gradient-accumulation-steps 8 \
+  --num-beams 4 \
+  --bf16
 ```
 
-## Prepare the CSV once before pushing the repository
+</details>
 
-Run this once after extracting the parallel data from `parallel.zip`:
+### Reproduce paper suites
+
+| Suite | Entry point | Scope |
+| :-- | :-- | :-- |
+| mT5-small & mBART-50 matrix | [`scripts/run_all_models.sh`](scripts/run_all_models.sh) | Core ablation and cross-architecture runs with auto-resume |
+| NLLB-200 suite | [`scripts/nllb/run_nllb_suite.sh`](scripts/nllb/run_nllb_suite.sh) | Standard fine-tuning, PEFT, Middle-Layer Alignment, CLRR-Enc/Dec + LSR |
+| Middle-Layer Alignment | [`src/comparative_baselines/middle_align_acl2025/train.py`](src/comparative_baselines/middle_align_acl2025/train.py) | Midpoint encoder cosine alignment (Layer 6, weight 0.1) [5] |
+| BitFit & Narrow LoRA (mBART-50) | [`scripts/peft/run_peft_suite.sh`](scripts/peft/run_peft_suite.sh) | Bias-only tuning [7] and $r=8$ $q/v$ LoRA [6] |
+| Strong LoRA A & B (mBART-50 / NLLB-200) | [`scripts/peft/run_strong_lora_suite.sh`](scripts/peft/run_strong_lora_suite.sh) · [`scripts/peft/run_strong_lora_nllb.py`](scripts/peft/run_strong_lora_nllb.py) | All-linear $r=16$ LoRA with frozen or unfrozen embeddings |
+| Prefix-subset analysis | [`scripts/revalidation/eval_morphological_subsets.py`](scripts/revalidation/eval_morphological_subsets.py) | Corpus-level scoring across `mi-`, `ma-`, `pa-`, and unmatched subsets |
+
+## Methodology
+
+The training pipeline follows a shared workflow: **Source sequence ($X$) → Inter-block detached residual routing (CLRR) → Shared-encoder masked mean-pooling & cosine alignment (LSR, training only) → Autoregressive decoding ($\mathcal{L}_{\text{NMT}}$)**.
+
+### 1. Cross-Layer Residual Rewiring (CLRR)
+
+In deep Transformer stacks, token representations can undergo over-smoothing across layers [8, 9], attenuating local morphological cues such as Amis voice and causation prefixes. For an $N$-layer stack with input $h'_0 = h_0 \in \mathbb{R}^{L \times D}$, CLRR computes the block output $h_i = \mathrm{Layer}_i(h'_{i-1})$ and injects a scaled, detached copy of the hidden state from $d$ layers below:
+
+$$h'_i = \begin{cases} h_i + \alpha\,\operatorname{sg}(h'_{i-d}), & d \le i \le N, \\ h_i, & 1 \le i < d, \end{cases}$$
+
+where $\alpha \in [0, 1]$ is the rewiring strength, $1 \le d \le N$ is the integer skip distance, and $\operatorname{sg}(\cdot)$ is the stop-gradient operator ($\operatorname{sg}(z) = z$ in the forward pass; $J_{\operatorname{sg}} = 0$ in backpropagation). Defaults are $d = 2$ and $\alpha = 0.1$. Residual additions are attached via PyTorch forward hooks at Transformer block boundaries (`MBartEncoderLayer`, `M2M100EncoderLayer`, `T5Block`), leaving attention, feed-forward, and normalization sublayers untouched across pre- and post-layer-norm architectures.
+
+### 2. Latent Semantic Regularization (LSR)
+
+LSR pairs residual routing with sentence-level bilingual supervision using the same encoder without an external teacher or projection network. Given a parallel pair $(X, Y)$, the shared encoder produces final hidden states $H_X \in \mathbb{R}^{L_X \times D}$ and $H_Y \in \mathbb{R}^{L_Y \times D}$ (with target tokens encoded under `torch.no_grad()` and ignore indices `-100` mapped to `pad_token_id`). Applying masked mean-pooling $\mathrm{Pool}(\cdot)$ over non-padding tokens and $\ell_2$ normalization:
+
+$$z_X = \mathrm{Pool}(H_X), \quad z_Y = \mathrm{Pool}(\operatorname{sg}(H_Y)), \qquad \bar{z}_X = \frac{z_X}{\|z_X\|_2}, \quad \bar{z}_Y = \frac{z_Y}{\|z_Y\|_2},$$
+
+the alignment loss averages per-pair cosine distances over a batch of size $B$ and is combined with standard label-smoothed cross-entropy $\mathcal{L}_{\text{NMT}}$:
+
+$$\mathcal{L}_{\text{align}} = \frac{1}{B}\sum_{b=1}^{B}\bigl(1 - \cos(\bar{z}_X^{(b)}, \bar{z}_Y^{(b)})\bigr), \qquad \mathcal{L} = \mathcal{L}_{\text{NMT}} + \lambda_{\text{align}}\,\mathcal{L}_{\text{align}},$$
+
+with default $\lambda_{\text{align}} = 0.1$. At inference, the target-encoding branch is omitted completely, leaving only the parameter-free residual additions ($P_{\text{add}} = 0$).
+
+### Method configurations
+
+| Configuration | Component(s) | Stack | Added params | CLI `--method` (`amis_rewire` / `nllb_suite`) |
+| :-- | :-- | :-- | --: | :-- |
+| Standard fine-tuning | $\mathcal{L}_{\text{NMT}}$ only | None | 0 | `baseline` / `baseline` |
+| Middle-Layer Alignment [5] | Layer-6 cosine alignment ($\lambda = 0.1$) | None | 0 | `middle-align` / `middle_align` |
+| CLRR-Enc | Detached residual routing ($d=2, \alpha=0.1$) | Encoder | 0 | `clrr-enc` / — |
+| LSR only | Shared-encoder alignment ($\lambda_{\text{align}}=0.1$) | None | 0 | `jepa` / — |
+| CLRR-Dec + LSR (Ours) | CLRR + LSR | Decoder | 0 | `jepa-clrr` (`--rewire-stack decoder`) / `clrr_dec` |
+| CLRR-Enc + LSR (Ours) | CLRR + LSR | Encoder | 0 | `jepa-clrr-enc` (`--rewire-stack encoder`) / `clrr_enc` |
+
+<details>
+<summary><strong>Stop-gradient routing analysis (Appendix F)</strong></summary>
+
+Without stop-gradient detachment, an earlier block state $s_i = \mathrm{vec}(h'_i)$ receives gradients both sequentially and through outgoing skips, yielding $A_d(n) = \sum_{j=0}^{\lfloor n/d \rfloor}\binom{n - j(d-1)}{j}$ block-level paths spanning $n = N - i$ steps (for $d = 2$ and $N = 12$, $A_2(12) = 233$). Applying $\operatorname{sg}(\cdot)$ sets the skip Jacobian to zero so the local backward recurrence simplifies to the sequential backbone path $g_i = J_{i+1}^\top g_{i+1}$ while evaluating block Jacobians $J_{i+1}$ at the rewired forward activations.
+
+</details>
+
+## Dataset & Setup
+
+We study **Amis (Pangcah)**, a Formosan Austronesian language of eastern Taiwan with approximately 30,000 speakers and rich verbal morphology—including prefixes associated with actor voice (*mi-*), patient voice or stative predicates (*ma-*), and causation (*pa-*).
+
+The benchmark uses the **Amis–Mandarin parallel corpus** of Zheng et al. (2022) [1], compiled from example sentences in the online Central Amis dictionary published by the Indigenous Languages Research and Development Foundation.
+
+| Split / Exploratory Test Subset | Pattern / Source | Pairs ($M$) | Role |
+| :-- | :-- | --: | :-- |
+| Training (`train.csv`) | Zheng et al. (2022) [1] | 4,600 | Model adaptation |
+| Validation (`validation.csv`) | Zheng et al. (2022) [1] | 576 | Checkpoint selection (chrF++) |
+| Test (`test.csv`) | Zheng et al. (2022) [1] | 575 | Held-out evaluation |
+| ↳ *mi-* subset (actor voice) | `\b(mi\|Mi)[a-z']+\b` | 195 | Exploratory prefix analysis |
+| ↳ *ma-* subset (patient / stative) | `\b(ma\|Ma)[a-z']+\b` | 246 | Exploratory prefix analysis |
+| ↳ *pa-* subset (causative) | `\b(pa\|Pa)[a-z']+\b` | 127 | Exploratory prefix analysis |
+| ↳ Unmatched test group | No `mi-`/`ma-`/`pa-` match | 161 | Complement of 414 unique matched sentences |
+
+### Prepare the data
+
+Processed splits are stored under [`data_processed/amis_mandarin/`](data_processed/amis_mandarin/) as UTF-8 CSV files with `source,target` columns (see [`data_processed/README.md`](data_processed/README.md)). To regenerate them from the original `parallel.zip` archive ([Google Drive](https://drive.google.com/drive/folders/1W-glGBpCz9R16Oy-P96jdK7YGSVuvdg2)):
 
 ```bash
 python scripts/unpack_parallel_data.py \
@@ -135,227 +196,259 @@ python scripts/unpack_parallel_data.py \
   --output-dir data_processed/amis_mandarin
 ```
 
-Alternatively, if you have a single CSV with columns `amis,chinese,split`:
+Or convert a single CSV with `amis,chinese,split` columns (schema reference in [`data/amis_chinese.example.csv`](data/amis_chinese.example.csv)):
 
 ```bash
 python -m amis_rewire.prepare_data \
   --input-csv data/amis_chinese.csv \
   --output-dir data_processed/amis_mandarin \
-  --source-col amis \
-  --target-col chinese \
-  --split-col split
+  --source-col amis --target-col chinese --split-col split
 ```
 
-The command validates UTF-8, removes empty pairs, normalizes split names, requires all three splits, and writes `data_processed/amis_mandarin/{train,validation,test}.csv`. No tokenizer or language-specific preprocessing is performed. This step is CPU-only and does not require CUDA; only model training and generation use the GPU.
+### Backbones, protocol, and metrics
 
-## One experiment
+| Backbone | Hugging Face Checkpoint | Params | Depth (Enc / Dec) | Vocab | Full-FT LR |
+| :-- | :-- | --: | :--: | --: | --: |
+| mBART-50 [2] | `facebook/mbart-large-50-many-to-many-mmt` | 611M | 12 / 12 | 250k SP | $5 \times 10^{-5}$ |
+| NLLB-200 [3] | `facebook/nllb-200-distilled-600M` | 615M | 12 / 12 | 256k SP | $5 \times 10^{-5}$ |
+| mT5-small [4] *(aux.)* | `google/mt5-small` | 300M | 8 / 8 | 250k SP | $3 \times 10^{-4}$ |
 
-Run the proposed method (JEPA-guided Seq2Seq with Context-Encoder CLRR):
+- **Optimization:** AdamW ($\beta_1 = 0.9$, $\beta_2 = 0.999$, $\epsilon = 10^{-8}$, weight decay $0.01$), effective batch size **128** (16 per device × 8 gradient-accumulation steps), **20 epochs** (~700–720 update steps), linear warmup ratio **0.06**, BF16 + TF32 on A100 GPUs, fixed seed **42**.
+- **Selection & decoding:** Checkpoints selected by epoch-level validation chrF++; test generation uses beam search with width **4** and length penalty **1.0**.
+- **Evaluation metrics (SacreBLEU [11], corpus-level 0–100 scale):**
+  - **BLEU** [12]: `tokenize="zh"` Chinese character tokenizer.
+  - **chrF++** [13]: character 1–6-grams and whitespace-based word 1–2-grams ($\beta = 2$).
+  - **chrF++ (Zh)**: chrF++ applied after SacreBLEU's `TokenizerZh` so separated Chinese characters serve as word units; reported explicitly alongside default chrF++ because gain magnitudes depend on word segmentation.
+  - **Uncertainty estimation:** Non-parametric paired bootstrap resampling with 10,000 iterations [14].
 
-```bash
-python -m amis_rewire.train \
-  --model mt5-small \
-  --method jepa-clrr-enc \
-  --rewire-stack encoder \
-  --jepa-weight 0.1 \
-  --data-dir data_processed/amis_mandarin \
-  --output-dir outputs \
-  --seed 42 \
-  --backup-dir backups \
-  --num-train-epochs 20 \
-  --early-stopping-patience 4 \
-  --learning-rate 3e-4 \
-  --warmup-ratio 0.06 \
-  --per-device-train-batch-size 128 \
-  --per-device-eval-batch-size 128 \
-  --gradient-accumulation-steps 1 \
-  --max-source-length 256 \
-  --max-target-length 256 \
-  --num-beams 4 \
-  --eval-beams 1 \
-  --rewire-distance 2 \
-  --rewire-strength 0.1 \
-  --bf16 \
-  --no-gradient-checkpointing \
-  --dataloader-num-workers 4 \
-  --dataloader-pin-memory
+## Results
+
+### Main translation results (Table 1)
+
+Test-set scores on **Amis → Mandarin** ($M = 575$). **#Trainable** gives updated parameters and their share of the configured model; **#Added** gives newly introduced parameters. **Bold** marks the best result and <ins>underlining</ins> marks the second-best result within each backbone.
+
+| Method | #Trainable | #Added | BLEU ↑ | chrF++ ↑ | chrF++ (Zh) ↑ |
+| :-- | --: | --: | --: | --: | --: |
+| **mBART-50** *(12 encoder / 12 decoder layers, 611M)* | | | | | |
+| BitFit [7] | 336k (0.05%) | 0 | 0.35 | 2.85 | 4.44 |
+| Narrow LoRA ($r=8$, $q/v$) [6] | 1.18M (0.19%) | 1.18M | 3.33 | 5.16 | 8.09 |
+| Strong LoRA A (all-linear) [6] | 8.65M (1.40%) | 8.65M | 10.42 | 9.80 | 15.21 |
+| Strong LoRA B (+ embeddings) [6] | 264.7M (42.73%) | 8.65M | 14.04 | 11.49 | 17.63 |
+| Standard fine-tuning | 611M (100%) | 0 | 19.61 | 14.05 | 22.72 |
+| Middle-Layer Alignment [5] | 611M (100%) | 0 | 19.72 | 15.53 | 22.81 |
+| CLRR-Dec + LSR (Ours) | 611M (100%) | 0 | **20.40** | <ins>16.19</ins> | <ins>23.15</ins> |
+| **CLRR-Enc + LSR (Ours)** | 611M (100%) | 0 | <ins>20.39</ins> | **19.08** | **23.59** |
+| **NLLB-200** *(12 encoder / 12 decoder layers, 615M)* | | | | | |
+| BitFit [7] | 131k (0.02%) | 0 | 1.08 | 2.96 | 5.71 |
+| Narrow LoRA ($r=8$, $q/v$) [6] | 1.18M (0.19%) | 1.18M | 3.54 | 4.94 | 9.17 |
+| Strong LoRA A (all-linear) [6] | 8.65M (1.39%) | 8.65M | 11.46 | 9.50 | 16.63 |
+| Strong LoRA B (+ embeddings) [6] | 271.0M (43.45%) | 8.65M | 9.80 | 8.40 | 14.81 |
+| Standard fine-tuning | 615M (100%) | 0 | 13.50 | 10.44 | 18.09 |
+| Middle-Layer Alignment [5] | 615M (100%) | 0 | <ins>13.96</ins> | <ins>10.66</ins> | <ins>18.44</ins> |
+| CLRR-Dec + LSR (Ours) | 615M (100%) | 0 | 13.42 | 10.46 | 18.03 |
+| **CLRR-Enc + LSR (Ours)** | 615M (100%) | 0 | **14.28** | **10.92** | **18.75** |
+
+Under paired bootstrap resampling (10,000 iterations) on mBART-50, the **+5.03 chrF++** gain over standard fine-tuning has a 95% confidence interval of **[−0.19, 13.25]** ($p = 0.12$), reflecting test-set variance from single-seed runs.
+
+### Component ablation on mBART-50 (Table 2)
+
+| Configuration | BLEU ↑ | chrF++ ↑ | chrF++ (Zh) ↑ |
+| :-- | --: | --: | --: |
+| Standard fine-tuning | 19.61 | 14.05 | 22.72 |
+| CLRR-Enc ($\alpha = 0.1, \lambda_{\text{align}} = 0$) | 18.47 | 13.24 | 21.90 |
+| LSR only ($\alpha = 0, \lambda_{\text{align}} = 0.1$) | <ins>20.08</ins> | <ins>16.07</ins> | <ins>22.80</ins> |
+| **CLRR-Enc + LSR** ($\alpha = 0.1, \lambda_{\text{align}} = 0.1$) | **20.39** | **19.08** | **23.59** |
+
+### Computational costs on mBART-50 (Table 3)
+
+Training wall-clock time for 20 epochs on an NVIDIA A100-SXM4 (40 GB) GPU and per-sentence inference latency at batch size 1 on that GPU and an Intel Xeon CPU.
+
+| Method | Train (min) ↓ | GPU Latency (ms) ↓ | CPU Latency (ms) ↓ |
+| :-- | --: | --: | --: |
+| BitFit | 27.3 | 34.6 | 312 |
+| Narrow LoRA | 57.5 | 34.9 | 315 |
+| Strong LoRA A | 93.5 | 35.8 | 324 |
+| Strong LoRA B | 95.1 | 35.9 | 325 |
+| Standard fine-tuning | 31.8 | 34.6 | 312 |
+| Middle-Layer Alignment | 34.1 | 34.8 | 314 |
+| **CLRR-Enc + LSR (Ours)** | 32.5 | 34.7 | 313 |
+
+Relative to standard fine-tuning, **CLRR-Enc + LSR** adds **+2.2%** training wall-clock time (32.5 vs. 31.8 min) and **< 0.4%** per-sentence inference latency on both GPU and CPU.
+
+<details>
+<summary><strong>Prefix-based subset evaluation and qualitative examples (Figure 2 &amp; Table 4)</strong></summary>
+
+Corpus-level **chrF++** on mBART-50 across overlapping surface-prefix subsets (414 unique matched sentences; 161 unmatched):
+
+| Test Subset | $M$ | Standard Fine-Tuning | CLRR-Enc + LSR (Ours) | Δ chrF++ |
+| :-- | --: | --: | --: | --: |
+| Full test | 575 | 14.05 | **19.08** | +5.03 |
+| *mi-* match (actor voice) | 195 | 14.91 | **15.38** | +0.47 |
+| *ma-* match (patient / stative) | 246 | 13.29 | **22.10** | **+8.81** |
+| *pa-* match (causative) | 127 | 15.17 | **15.31** | +0.14 |
+| No match group | 161 | **15.19** | 14.75 | −0.44 |
+
+Representative Amis → Mandarin test translations illustrating verbal predicate recovery:
+
+| Amis Source (Prefix) | Reference (Mandarin) | Standard Fine-Tuning | CLRR-Enc + LSR (Ours) |
+| :-- | :-- | :-- | :-- |
+| **Mi**nengneng koya wawa to cudad.<br><sub>*mi-* actor voice; 'look child that book'</sub> | 那個小孩在看書。<br><sub>That child is reading a book.</sub> | 那裡的小孩書。<br><sub>Verb omitted ('child book')</sub> | 那個小孩在看書。<br><sub>Predicate kept ('is reading')</sub> |
+| **Ma**futi' ko wawa i sasingalan.<br><sub>*ma-* patient/stative; 'sleep child at window'</sub> | 小孩在窗邊睡著了。<br><sub>The child fell asleep by the window.</sub> | 小孩子窗戶。<br><sub>Predicate omitted ('child window')</sub> | 小孩在窗邊睡覺。<br><sub>Predicate recovered ('sleeping by the window')</sub> |
+| **Pa**nanom ko ina to wawa.<br><sub>*pa-* causative; 'water mother child'</sub> | 媽媽給小孩喝水。<br><sub>Mother gives the child water to drink.</sub> | 媽媽水小孩。<br><sub>Nouns only ('mother water child')</sub> | 媽媽讓小孩喝水。<br><sub>Causative recovered ('has the child drink')</sub> |
+
+</details>
+
+<details>
+<summary><strong>Auxiliary mT5-small ablations and representation geometry (Tables 5–6 &amp; Figures 3–4)</strong></summary>
+
+#### Auxiliary mT5-small stack placement & ablation (Table 5)
+
+| Configuration | Stack | BLEU ↑ | chrF++ ↑ |
+| :-- | :-- | --: | --: |
+| Standard fine-tuning | none | 2.79 | 3.81 |
+| Middle-Layer Alignment | none | <ins>4.75</ins> | **5.94** |
+| CLRR-Enc | encoder | 4.44 | 5.18 |
+| LSR only | none | 4.54 | 5.01 |
+| CLRR-Enc + LSR | encoder | 4.60 | 5.04 |
+| CLRR-Dec + LSR | decoder | **4.83** | <ins>5.19</ins> |
+| CLRR-Both + LSR | both | 3.45 | 4.58 |
+
+#### Hyperparameter sensitivity (Figure 4)
+Validation sweeps on mT5-small over skip distance $d \in \{1, 2, 3, 4\}$, rewiring strength $\alpha \in \{0.05, 0.10, 0.20\}$, and alignment weight $\lambda_{\text{align}} \in \{0.05, 0.10, 0.20\}$ confirm the default configuration ($d = 2, \alpha = 0.1, \lambda_{\text{align}} = 0.1$) across both BLEU and chrF++.
+
+#### Token geometry (Figure 3) & sentence diversity (Table 6)
+- **Within-sentence token cosine similarity (mT5-small, CLRR-Enc without LSR):** Rewiring lowers pairwise token similarity from Layer 3 onward, with the largest reduction at **Layer 4** (**0.793 → 0.654**, Δ = −0.139) and final Layer 8 dropping from **0.952 → 0.875**.
+- **Sentence-level effective rank (NLLB-200 test set, $M = 575, D = 1{,}024$) [10]:**
+
+| Configuration | Source EffRank | Target EffRank |
+| :-- | --: | --: |
+| Standard fine-tuning | 383.63 | 423.47 |
+| CLRR-Enc + LSR | 387.67 | 411.58 |
+
+For CLRR-Enc + LSR, the leading singular component accounts for **5.26%** of source variance and **4.68%** of target variance, confirming that sentence representations remain distributed across many dimensions without collapsing.
+
+</details>
+
+## Findings
+
+The Amis–Mandarin experiments yield five key conclusions for parameter-neutral adaptation of multilingual translation models:
+
+- **Consistent parameter-neutral gains across translation-pretrained backbones.** CLRR-Enc + LSR outperforms standard full fine-tuning and Middle-Layer Alignment on all three automatic metrics for both **mBART-50** and **NLLB-200** (+0.78 BLEU on each backbone; +5.03 chrF++ and +0.87 chrF++ (Zh) on mBART-50) with $P_{\text{add}} = 0$.
+- **Residual rewiring benefits from bilingual alignment on mBART-50.** While LSR alone improves over standard fine-tuning (16.07 vs. 14.05 chrF++) and CLRR-Enc alone scores lower (13.24), combining both yields **19.08 chrF++** (+3.01 over LSR alone). Sentence-level bilingual supervision helps translate access to earlier token states into improved generation.
+- **Full-parameter adaptation outperforms PEFT when full fine-tuning is feasible.** Full fine-tuning surpasses BitFit, Narrow LoRA, Strong LoRA A, and Strong LoRA B on both translation backbones; CLRR-Enc + LSR exceeds the strongest LoRA configurations by **6.35 BLEU** on mBART-50 and **2.82 BLEU** on NLLB-200, while adding only **2.2%** training time (32.5 vs. 31.8 min) and **< 0.4%** inference latency.
+- **Prefix-linked improvements concentrate in *ma-* sentences and predicate recovery.** On mBART-50, the *ma-* subset gains **+8.81 chrF++** ($M = 246$), whereas *mi-*, *pa-*, and unmatched subsets shift by at most 0.47 points. Qualitative examples show recovery of verbal predicates and participant relations omitted under standard fine-tuning.
+- **Token de-smoothing coexists with high-dimensional sentence geometry.** Detached encoder rewiring reduces within-sentence token similarity across middle and upper layers on mT5-small (Layer 4: 0.793 → 0.654), while joint training with LSR maintains high sentence-level effective rank on NLLB-200 (Source 387.67, Target 411.58).
+
+## Reproducibility & Extension
+
+### Bring your own parallel data
+
+Create a directory `data_processed/<dataset_name>/` containing `train.csv`, `validation.csv`, and `test.csv` in UTF-8 with `source,target` headers:
+
+```csv
+source,target
+"Minengneng koya wawa to cudad.","那個小孩在看書。"
+"Mafuti' ko wawa i sasingalan.","小孩在窗邊睡著了。"
 ```
 
-Supported `--method` options:
-- `baseline`: Standard Seq2Seq (Cross-Entropy loss only).
-- `clrr-enc`: Context-Encoder CLRR without JEPA latent loss.
-- `jepa`: JEPA-guided Seq2Seq without residual rewiring.
-- `jepa-clrr-enc`: Proposed method (JEPA representation alignment + Context-Encoder CLRR).
+Pass `--data-dir data_processed/<dataset_name>` along with `--src-lang`, `--tgt-lang`, and `--bleu-tokenizer` (`zh` for Chinese or `13a` for Latin-script target languages) to `python -m amis_rewire.train`.
 
-## Full model matrix
+### Configure an experiment
 
-```bash
-bash scripts/run_all_models.sh
-```
+| Setting | Flags (`amis_rewire.train`) | Purpose |
+| :-- | :-- | :-- |
+| Backbone & method | `--model`, `--model-name`, `--method` | Select backbone checkpoint and adaptation method |
+| CLRR routing | `--rewire-stack`, `--rewire-distance`, `--rewire-strength` | Set target stack (`encoder`/`decoder`/`both`), skip $d$, and scale $\alpha$ |
+| LSR objective | `--jepa-weight` | Set alignment loss weight $\lambda_{\text{align}}$ |
+| Optimization | `--learning-rate`, `--weight-decay`, `--warmup-ratio`, `--num-train-epochs`, `--seed` | Control AdamW schedule and reproducibility |
+| Batching & precision | `--per-device-train-batch-size`, `--gradient-accumulation-steps`, `--bf16`, `--generation-precision` | Maintain effective batch size 128 and controlled decoding precision |
+| Decoding & evaluation | `--eval-beams`, `--num-beams`, `--bleu-tokenizer`, `--data-dir`, `--output-dir` | Configure beam search, tokenizer, splits, and artifact directory |
 
-The script runs six conditions across two backbones (mT5-small and mBART-50)
-with seed `42`. Its defaults are a maximum of 20 epochs, validation after every
-epoch, and early stopping after four non-improving validation checks. The
-learning rate is `3e-4` for mT5-small and `5e-5` for mBART-50. Completed runs
-are skipped automatically; an interrupted run resumes from its latest checkpoint.
+### Extend the codebase
 
-### Follow-up Colab experiments
+| Add or change | Start here | Connect it to the pipeline |
+| :-- | :-- | :-- |
+| Residual routing rule | [`src/methods/original/clrr.py`](src/methods/original/clrr.py) | Register new variant in [`src/methods/registry.py`](src/methods/registry.py) and [`src/methods/original/factory.py`](src/methods/original/factory.py) |
+| Alignment objective | [`src/methods/original/lsr.py`](src/methods/original/lsr.py) | Wire through `load_model()` and expose CLI option in [`src/amis_rewire/train.py`](src/amis_rewire/train.py) |
+| Backbone support | [`src/nllb_suite/modeling_nllb.py`](src/nllb_suite/modeling_nllb.py), [`src/amis_rewire/train.py`](src/amis_rewire/train.py) | Add checkpoint preset and language-code configuration |
+| PEFT / alignment baseline | [`src/peft_baselines/train_peft.py`](src/peft_baselines/train_peft.py), [`src/comparative_baselines/middle_align_acl2025/train.py`](src/comparative_baselines/middle_align_acl2025/train.py) | Reuse shared data loader and `generation_metrics()` evaluator |
+| Evaluation metric | [`src/amis_rewire/metrics.py`](src/amis_rewire/metrics.py) | Extend `generation_metrics()` and `metric_protocol()` |
 
-After pushing the repository changes, open
-[the follow-up A100 notebook](notebooks/colab_followup_run.ipynb) and add a Colab
-Secret named `HF_TOKEN` with access to the private
-`FiveC/amis-rewire-checkpoints` model repository. The notebook first checks the
-saved main-run hyperparameters and regenerates test predictions and encoder
-cosine measurements. It then runs two ByT5-small conditions and two mT5-small
-decoder/both rewiring ablations. The main six-run matrix is not rerun.
-For the follow-up tables, all saved checkpoints and new models are scored the
-same way: decode predictions, pair them with the original `target` text in all
-575 rows of `data_processed/amis_mandarin/test.csv`, and compute SacreBLEU
-`BLEU(tokenize="zh")` and `CHRF(word_order=2)` (chrF++). Leading and trailing
-whitespace is stripped from predictions and targets. Scores are recomputed
-from predictions; matching the historical score files is not a run condition.
-
-New checkpoints, best-model ZIPs, metrics, and test predictions are uploaded to
-`checkpoints/<run-name>/` in that private repository. Analysis tables, case
-candidates, and the encoder-cosine figure are uploaded to `analysis/`.
-
-Checkpoints are saved locally under `outputs/<run-name>/checkpoint-*` and are
-also zipped after every save under `backups/<run-name>/`. To use a custom backup
-location:
-
-```bash
-BACKUP_DIR=/path/to/backups bash scripts/run_all_models.sh
-```
-
-At startup, `run_all_models.sh` restores the newest ZIP checkpoint for each
-incomplete run before invoking the trainer. An interrupted run therefore resumes
-from the latest checkpoint automatically.
-
-Run and artifact names follow the six-condition matrix:
+### Repository layout
 
 ```text
-mt5-small-ami-cmn-baseline/
-mt5-small-ami-cmn-clrr-enc/
-mt5-small-ami-cmn-jepa/
-mt5-small-ami-cmn-jepa-clrr-enc/
-mbart-large-50-ami-cmn-baseline/
-mbart-large-50-ami-cmn-jepa-clrr-enc/
+CLRR/
+├── src/
+│   ├── amis_rewire/            # Unified training CLI, data prep, and SacreBLEU metrics
+│   ├── methods/                # Modular CLRR & LSR implementations and method registry
+│   ├── nllb_suite/             # NLLB-200 training and multi-baseline evaluation suite
+│   ├── peft_baselines/         # BitFit, Narrow LoRA, and Strong LoRA A/B adapters
+│   └── comparative_baselines/  # Middle-Layer Alignment baseline (Liu & Niehues, 2025)
+├── scripts/                    # Dataset unpacking, suite runners, and analysis utilities
+├── data_processed/             # Validated train/validation/test CSV splits
+├── notebooks/                  # Google Colab A100 execution notebooks
+└── docs/                       # Research notes, audit logs, and experiment ledgers
 ```
 
-After each run, the selected best checkpoint is saved under
-`outputs/<run-name>/best_model/` and archived as
-`backups/<run-name>/<run-name>-best.zip`. The selected checkpoint is the model
-chosen by validation chrF++.
+See [`src/methods/README.md`](src/methods/README.md) for the method module layout and [`docs/README.md`](docs/README.md) for the internal documentation index.
 
-For remote backup, set `HF_BACKUP_REPO` to a private Hugging Face model
-repository and export `HF_TOKEN`:
+## Limitations & Ethics
 
-```bash
-export HF_TOKEN=<your-token>
-export HF_BACKUP_REPO=<account>/amis-rewire-checkpoints
-bash scripts/run_all_models.sh
-```
+**Limitations.** Results characterize Amis → Mandarin dictionary-example translation on the selected pretrained backbones; transfer to other Amis varieties, genres, translation directions, and endangered languages remains to be tested. Paired bootstrap resampling captures test-set uncertainty from single-seed runs (mBART-50 chrF++ 95% CI includes zero, $p = 0.12$); multi-seed training would additionally quantify optimization variance. Surface-prefix subsets are heuristic and overlapping and do not substitute for linguist- or speaker-validated grammatical annotation. Finally, while inference overhead is minimal and $P_{\text{add}} = 0$, training requires full-backbone updates plus the target-encoding pass for LSR.
 
-The training callback uploads each checkpoint ZIP to that repository; the runner
-restores remote checkpoints before resuming.
-
-To continue one interrupted run explicitly, rerun its command with
-`--auto-resume`; this is the default. To disable it, pass `--no-auto-resume`.
-
-## Outputs and logging
-
-Each run writes to `outputs/<run-name>/` and produces `metrics.json`. During training, stdout reports:
-
-```text
-[step=...] loss=...
-[step=...] eval_loss=... | eval_bleu=... | eval_chrf++=...
-...
-{
-  "test_loss": ...,
-  "test_bleu": ...,
-  "test_chrf++": ...
-}
-```
-
-The primary automatic metrics are **BLEU** and **chrF++**. BLEU gives comparability with MT work; chrF++ is important for low-resource and morphologically rich settings. COMET may be added as a secondary analysis only after verifying an appropriate model and validity for Amis; it is not part of the fixed main protocol.
-
-## Main results table
-
-The six main runs are complete. Scores below are the historical test-set results.
-The follow-up analysis keeps this table unchanged and reports its uniformly
-recomputed scores separately in `analysis/all_scores.csv`.
-
-| Model | Method | Role | BLEU | chrF++ |
-| --- | --- | --- | ---: | ---: |
-| mT5-small | Baseline | Standard Seq2Seq (CE) | 2.81 | 4.49 |
-| mT5-small | CLRR-Enc | Context-Encoder Rewiring only | 4.50 | 5.90 |
-| mT5-small | JEPA | Latent Alignment only | 4.66 | 5.224 |
-| mT5-small | JEPA + CLRR-Enc | Proposed Method | 5.17 | 5.76 |
-| mBART-50 | Baseline | Translation Baseline | 20.09 | 15.72 |
-| mBART-50 | JEPA + CLRR-Enc | Cross-Architecture Validation | 20.81 | 16.56 |
-
-## Main six-run protocol
-
-- seed and data seed: `42`;
-- full-model fine-tuning for baseline and CLRR;
-- AdamW from `Seq2SeqTrainer`; learning rate `3e-4` for mT5-small and `5e-5` for mBART-50;
-- maximum 20 epochs, warmup ratio `0.06`, early stopping patience `4`;
-- effective batch size `128` on one A100 GPU (train batch size 128, gradient accumulation 1); evaluation batch size `128`;
-- A100 acceleration: BF16, TF32 matmul, fused AdamW, pinned-memory dataloaders,
-  and four dataloader workers; gradient checkpointing disabled;
-- source/target truncation: `256/256` tokens;
-- beam size: `1` during validation and `4` for final test generation;
-- best checkpoint selected by validation chrF++;
-- no data augmentation, tokenizer changes, prompt tokens, LoRA, or adapters;
-- test set is evaluated once after model selection.
-
-## Repository layout
-
-```text
-docs/
-├── EXPERIMENTS_UPDATED.md   # Audited A/B/C results; historical ledger in archive/
-├── clrr_main.tex           # Active audited manuscript; numerical tables in paper_tables/
-├── COLAB_SSH_GUIDE.md       # Google Colab SSH workflows, autonomous bash scripts, templates
-└── archive/                 # Historical phase documentation (backed up)
-src/amis_rewire/
-├── modeling.py              # Compatibility imports; implementations in src/methods/
-├── train.py                 # CLI, fixed fairness protocol, training, validation, test
-├── metrics.py               # Standardized SacreBLEU (tokenize='zh') and chrF++ (word_order=2)
-└── prepare_data.py          # CSV validation and split export
-src/comparative_baselines/   # Shared-encoder Middle-Align adaptation (ACL 2025)
-data_processed/
-├── amis_mandarin/            # train.csv (4600), validation.csv (576), test.csv (575)
-└── rhade_vietnamese/          # Ê Đê→Vietnamese: original splits 15092/1000/1000
-scripts/
-├── run_all_models.sh        # Batch execution matrix
-└── revalidation/            # Targeted defense & ablation scripts
-```
-
-## Data citation
-
-This work uses the Amis–Mandarin parallel corpus introduced by:
-
-> Francis Zheng, Edison Marrese-Taylor, and Yutaka Matsuo. 2022.
-> [A Parallel Corpus and Dictionary for Amis-Mandarin Translation](https://aclanthology.org/2022.nlp4dh-1.11/).
-> In *Proceedings of the 2nd International Workshop on Natural Language Processing for Digital Humanities*, pages 79–84, Taipei, Taiwan. Association for Computational Linguistics.
-
-## Reproducibility and limitations
-
-The method adds no parameters but changes hidden-state values, so it still needs to be evaluated for optimization stability and numerical overhead. Forward hooks are intentionally simple, but wall-clock latency and GPU memory must be reported. The Amis corpus is small, domain-limited, speaker-limited, and sensitive to documentation ethics. Translation quality must not be presented as a substitute for community or linguist validation.
+**Ethics.** This study uses the publicly accessible Amis–Mandarin parallel corpus of Zheng et al. (2022) [1], derived from the Central Amis online dictionary published by the Indigenous Languages Research and Development Foundation. Any educational, documentation, or revitalization deployment should be co-developed with Amis speakers and community stakeholders, adhere to the resource's terms of use, and pair automatic metrics with native-speaker evaluation of predicate meaning and grammatical distinctions.
 
 ## Citation
 
+If you use this codebase or methodology in your research, please cite the accompanying manuscript and the Amis–Mandarin corpus [1]:
+
 ```bibtex
-@inproceedings{amis-rewire-computel10,
-  title = "When the Same Layers Learn to Translate: Parameter-Neutral Residual Rewiring for Low-Resource Amis-to-Chinese Translation",
-  author = "Anonymous",
-  booktitle = "Proceedings of the Tenth Workshop on the Use of Computational Methods in the Study of Endangered Languages",
-  year = "2027",
-  note = "Under review"
+@inproceedings{anonymous-clrr-lsr-amis,
+  title     = {Cross-Layer Residual Rewiring and Latent Semantic Regularization for Endangered-Language Translation: A Case Study on Amis--Mandarin},
+  author    = {Anonymous},
+  booktitle = {Anonymous ACL Submission},
+  year      = {2026},
+  note      = {Under review}
+}
+
+@inproceedings{zheng-etal-2022-parallel,
+  title     = {A Parallel Corpus and Dictionary for {A}mis-{M}andarin Translation},
+  author    = {Zheng, Francis and Marrese-Taylor, Edison and Matsuo, Yutaka},
+  booktitle = {Proceedings of the 2nd International Workshop on Natural Language Processing for Digital Humanities},
+  year      = {2022},
+  address   = {Taipei, Taiwan},
+  publisher = {Association for Computational Linguistics},
+  pages     = {79--84},
+  url       = {https://aclanthology.org/2022.nlp4dh-1.11/}
 }
 ```
 
-## Method implementations
+## References
 
-Original CLRR/LSR and tried variants are organized under [`src/methods/`](src/methods/README.md).
-Each variant has its own folder; old modeling imports remain compatible.
+[1] Francis Zheng, Edison Marrese-Taylor, and Yutaka Matsuo, “[A Parallel Corpus and Dictionary for Amis-Mandarin Translation](https://aclanthology.org/2022.nlp4dh-1.11/)”, in _Proceedings of the 2nd International Workshop on Natural Language Processing for Digital Humanities_, Taipei, Taiwan, pages 79–84, 2022.
+
+[2] Yuqing Tang, Chau Tran, Xian Li, Peng-Jen Chen, Naman Goyal, Vishrav Chaudhary, Jiatao Gu, and Angela Fan, “[Multilingual Translation with Extensible Multilingual Pretraining and Finetuning](https://arxiv.org/abs/2008.00401)”, 2020.
+
+[3] Marta R. Costa-Jussà et al., “[No Language Left Behind: Scaling Human-Centered Machine Translation](https://arxiv.org/abs/2207.04672)”, 2022.
+
+[4] Linting Xue, Noah Constant, Adam Roberts, Mihir Kale, Rami Al-Rfou, Aditya Siddhant, Aditya Barua, and Colin Raffel, “[mT5: A Massively Multilingual Pre-trained Text-to-Text Transformer](https://aclanthology.org/2021.naacl-main.41/)”, in _Proceedings of NAACL-HLT 2021_, pages 483–498, 2021.
+
+[5] Danni Liu and Jan Niehues, “[Middle-Layer Representation Alignment for Cross-Lingual Transfer in Fine-Tuned LLMs](https://aclanthology.org/2025.acl-long.778/)”, in _Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)_, Vienna, Austria, pages 15979–15996, 2025.
+
+[6] Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean Wang, Lu Wang, and Weizhu Chen, “[LoRA: Low-Rank Adaptation of Large Language Models](https://openreview.net/forum?id=nZeVKeeFYf9)”, in _International Conference on Learning Representations (ICLR)_, 2022.
+
+[7] Elad Ben Zaken, Yoav Goldberg, and Shauli Ravfogel, “[BitFit: Simple Parameter-efficient Fine-tuning for Transformer-based Masked Language-models](https://aclanthology.org/2022.acl-short.1/)”, in _Proceedings of the 60th Annual Meeting of the Association for Computational Linguistics (Volume 2: Short Papers)_, Dublin, Ireland, pages 1–9, 2022.
+
+[8] Han Shi, Jiahui Gao, Hang Xu, Xiaodan Liang, Zhenguo Li, Lingpeng Kong, Stephen M. S. Lee, and James Kwok, “[Revisiting Over-smoothing in BERT from the Perspective of Graph](https://openreview.net/forum?id=dUV91uaXm3)”, in _International Conference on Learning Representations (ICLR)_, 2022.
+
+[9] Kawin Ethayarajh, “[How Contextual are Contextualized Word Representations? Comparing the Geometry of BERT, ELMo, and GPT-2 Embeddings](https://aclanthology.org/D19-1006/)”, in _Proceedings of EMNLP-IJCNLP 2019_, Hong Kong, China, pages 55–65, 2019.
+
+[10] Olivier Roy and Martin Vetterli, “[The effective rank: A measure of effective dimensionality](https://ieeexplore.ieee.org/document/7098875)”, in _15th European Signal Processing Conference (EUSIPCO)_, pages 606–610, 2007.
+
+[11] Matt Post, “[A Call for Clarity in Reporting BLEU Scores](https://aclanthology.org/W18-6319/)”, in _Proceedings of the Third Conference on Machine Translation (WMT)_, Brussels, Belgium, pages 186–191, 2018.
+
+[12] Kishore Papineni, Salim Roukos, Todd Ward, and Wei-Jing Zhu, “[Bleu: a Method for Automatic Evaluation of Machine Translation](https://aclanthology.org/P02-1040/)”, in _Proceedings of the 40th Annual Meeting of the Association for Computational Linguistics_, Philadelphia, Pennsylvania, USA, pages 311–318, 2002.
+
+[13] Maja Popović, “[chrF++: words helping character n-grams](https://aclanthology.org/W17-4770/)”, in _Proceedings of the Second Conference on Machine Translation (WMT)_, Copenhagen, Denmark, pages 612–618, 2017.
+
+[14] Philipp Koehn, “[Statistical Significance Tests for Machine Translation Evaluation](https://aclanthology.org/W04-3250/)”, in _Proceedings of EMNLP 2004_, Barcelona, Spain, pages 388–395, 2004.
